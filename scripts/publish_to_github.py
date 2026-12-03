@@ -79,16 +79,24 @@ def create_repo(token: str, name: str, description: str, public: bool) -> dict:
 
 def gather_files(root: Path) -> List[Path]:
     files: List[Path] = []
+    skipped_workflows = 0
     for p in root.rglob("*"):
         if not p.is_file():
             continue
         rel = p.relative_to(root)
         if any(part in SKIP_DIRS for part in rel.parts):
             continue
+        # GitHub 要求 workflow scope 才能通过 API 写 .github/workflows/*，
+        # 普通 repo token 会返回 404；此类文件请改用 GitHub 连接器或网页提交。
+        if rel.parts[:2] == (".github", "workflows"):
+            skipped_workflows += 1
+            continue
         if p.stat().st_size > MAX_FILE_SIZE:
             print(f"  跳过（过大）: {rel}")
             continue
         files.append(p)
+    if skipped_workflows:
+        print(f"  跳过 {skipped_workflows} 个 workflow 文件（需 workflow scope，改用连接器提交）")
     return sorted(files)
 
 

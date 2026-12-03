@@ -1,0 +1,87 @@
+# =============================================================================
+# 多因子量化美股交易可视化系统 - 全局配置
+# Multi-Factor US Stock Trading & Visualization System
+# =============================================================================
+system:
+  name: "Multi-Factor US Stock Trading System"
+  initial_capital: 100000.0
+  base_currency: USD
+
+# -----------------------------------------------------------------------------
+# 数据层：yahoo = 实时/历史行情 (yfinance)；synthetic = 合成行情（离线回退）
+# -----------------------------------------------------------------------------
+data:
+  provider: yahoo              # yahoo | synthetic
+  universe:
+    - AAPL
+    - MSFT
+    - NVDA
+    - AMZN
+    - GOOGL
+    - META
+    - TSLA
+    - BRK-B
+    - JPM
+    - V
+  benchmark: SPY
+  start: "2023-01-01"
+  end: "2024-12-31"
+  interval: 1d
+
+# -----------------------------------------------------------------------------
+# 风控：1% 组合回撤熔断 + 单笔 1% 风险 + 单票仓位上限 + 止损/止盈
+# -----------------------------------------------------------------------------
+risk:
+  max_drawdown_pct: 0.01       # 组合相对峰值回撤超过 1% -> 熔断清仓
+  max_trade_risk_pct: 0.01    # 单笔交易最多亏损 1% 权益
+  max_position_pct: 0.15      # 单只标的最大仓位 15%
+  max_total_exposure: 1.0     # 总多头敞口上限 100%（默认纯多头）
+  max_open_positions: 10      # 最大同时持仓数
+  stop_loss_pct: 0.05         # 个股止损 5%
+  take_profit_pct: 0.10       # 个股止盈 10%
+  allow_short: false          # 是否允许做空（默认关闭，降低风险）
+  commission_pct: 0.0005      # 佣金 0.05%
+  slippage_pct: 0.0005        # 滑点 0.05%
+
+# -----------------------------------------------------------------------------
+# 因子参数
+# -----------------------------------------------------------------------------
+factors:
+  momentum_lookback: 20
+  volatility_lookback: 20
+  reversal_lookback: 5
+
+# -----------------------------------------------------------------------------
+# 策略 Agent 编排（allocation 之和建议 <= 1，AI 交易员统一加权汇总）
+# -----------------------------------------------------------------------------
+agents:
+  - id: momentum
+    enabled: true
+    type: momentum
+    allocation: 0.35
+    top_n: 3
+  - id: mean_reversion
+    enabled: true
+    type: mean_reversion
+    allocation: 0.25
+    top_n: 3
+  - id: multi_factor
+    enabled: true
+    type: multi_factor
+    allocation: 0.25
+    top_n: 3
+    factors: [momentum, volatility, reversal]
+  - id: rotation
+    enabled: true
+    type: rotation
+    allocation: 0.15
+    top_n: 2
+    rotation_lookback: 30
+
+# -----------------------------------------------------------------------------
+# 回测参数
+# -----------------------------------------------------------------------------
+backtest:
+  start: "2023-01-01"
+  end: "2024-12-31"
+  rebalance: "5d"   # 调仓频率：5 个交易日

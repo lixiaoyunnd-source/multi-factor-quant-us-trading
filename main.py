@@ -34,6 +34,8 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--capital", type=float, default=None)
     p.add_argument("--universe", default=None, help="逗号分隔，如 AAPL,MSFT,NVDA")
     p.add_argument("--dashboard", action="store_true", help="启动 Streamlit 可视化看板")
+    p.add_argument("--live-check", action="store_true",
+                   help="校验券商配置并打印账户快照（只读，不会下单）")
     p.add_argument("--output", default="output", help="结果输出目录")
     return p.parse_args()
 
@@ -106,8 +108,44 @@ def run_backtest(args: argparse.Namespace) -> int:
     return 0
 
 
+def run_live_check(args: argparse.Namespace) -> int:
+    """只读校验券商配置：打印模式与账户快照，绝不下单。"""
+    from quant_system.live_broker import make_broker
+
+    cfg = Config.load(args.config)
+    print(f"券商模式: {cfg.broker.mode}  |  paper: {cfg.broker.paper}  |  "
+          f"allow_live_trading: {cfg.broker.allow_live_trading}")
+    try:
+        broker = make_broker(cfg, None)
+    except RuntimeError as e:
+        print(f"[配置错误] {e}")
+        return 2
+
+    try:
+        pf = broker.get_portfolio()
+        cash = broker.available_cash()
+    except NotImplementedError as e:
+        print(f"[未接通] {e}")
+        return 3
+    except Exception as e:  # noqa: BLE001
+        print(f"[连接失败] {type(e).__name__}: {e}")
+        return 4
+
+    print("-" * 56)
+    print(f"账户权益 : {pf.initial_capital:,.2f}")
+    print(f"可用现金 : {cash:,.2f}")
+    print(f"持仓数量 : {len(pf.positions)}")
+    for sym, pos in pf.positions.items():
+        print(f"  - {sym:6s} qty={pos.quantity:>10.2f}  avg={pos.avg_entry_price:>10.4f}")
+    print("-" * 56)
+    print("自检完成：未发起任何交易委托。")
+    return 0
+
+
 def main() -> int:
     args = parse_args()
+    if args.live_check:
+        return run_live_check(args)
     if args.dashboard:
         cmd = [sys.executable, "-m", "streamlit", "run", "app.py", "--server.headless", "true"]
         log.info("启动可视化看板: %s", " ".join(cmd))

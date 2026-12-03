@@ -79,6 +79,22 @@ agents:
     rotation_lookback: 30
 
 # -----------------------------------------------------------------------------
+# 券商执行层：回测始终走 simulated；实盘需显式配置
+#   mode: simulated | alpaca | ibkr
+#   paper: true  -> Alpaca paper 端点（虚拟资金）
+#   allow_live_trading: 仅在 paper=false 时才需要显式置 true，作为真实资金总开关
+#   密钥从环境变量读取，切勿把密钥写进本文件
+# -----------------------------------------------------------------------------
+broker:
+  mode: simulated
+  paper: true
+  api_key_env: ALPACA_API_KEY
+  secret_key_env: ALPACA_SECRET_KEY
+  base_url: ""                 # 留空则按 paper 自动选择端点
+  allow_live_trading: false
+  poll_timeout_sec: 15
+
+# -----------------------------------------------------------------------------
 # 回测参数
 # -----------------------------------------------------------------------------
 backtest:

@@ -69,6 +69,19 @@ class BacktestConfig:
 
 
 @dataclass
+class BrokerConfig:
+    """券商执行配置。回测始终走 simulated；实盘仅在显式配置时启用。"""
+
+    mode: str = "simulated"          # simulated | alpaca | ibkr
+    paper: bool = True               # Alpaca 是否使用 paper 端点
+    api_key_env: str = "ALPACA_API_KEY"
+    secret_key_env: str = "ALPACA_SECRET_KEY"
+    base_url: str = ""               # 留空则按 paper 自动选择端点
+    allow_live_trading: bool = False  # 真实资金交易总开关（paper=false 时必须显式开启）
+    poll_timeout_sec: float = 15.0   # 实盘订单成交轮询超时
+
+
+@dataclass
 class Config:
     system: SystemConfig
     data: DataConfig
@@ -76,6 +89,7 @@ class Config:
     factors: FactorsConfig
     agents: List[AgentConfig]
     backtest: BacktestConfig
+    broker: BrokerConfig = field(default_factory=BrokerConfig)
 
     @classmethod
     def load(cls, path: str | Path) -> "Config":
@@ -88,6 +102,7 @@ class Config:
         risk_raw = _get(raw, "risk", {})
         fac_raw = _get(raw, "factors", {})
         bt_raw = _get(raw, "backtest", {})
+        broker_raw = _get(raw, "broker", {})
 
         agents: List[AgentConfig] = []
         for a in _get(raw, "agents", []) or []:
@@ -140,6 +155,15 @@ class Config:
                 start=bt_raw.get("start", "2023-01-01"),
                 end=bt_raw.get("end", "2024-12-31"),
                 rebalance=bt_raw.get("rebalance", "5d"),
+            ),
+            broker=BrokerConfig(
+                mode=str(broker_raw.get("mode", "simulated")).lower(),
+                paper=bool(broker_raw.get("paper", True)),
+                api_key_env=broker_raw.get("api_key_env", "ALPACA_API_KEY"),
+                secret_key_env=broker_raw.get("secret_key_env", "ALPACA_SECRET_KEY"),
+                base_url=broker_raw.get("base_url", ""),
+                allow_live_trading=bool(broker_raw.get("allow_live_trading", False)),
+                poll_timeout_sec=float(broker_raw.get("poll_timeout_sec", 15.0)),
             ),
         )
 

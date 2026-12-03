@@ -3,6 +3,8 @@
 > **Multi-Factor US Stock Trading & Visualization System**
 > 多策略算法 Agent 协同 · AI 交易员统一编排 · 1% 回撤风控 · 一键触发回测 · 预留实盘接口
 
+[![CI](https://github.com/lixiaoyunnd-source/multi-factor-quant-us-trading/actions/workflows/ci.yml/badge.svg)](https://github.com/lixiaoyunnd-source/multi-factor-quant-us-trading/actions/workflows/ci.yml)
+
 一个事件驱动的多因子量化交易系统：多个策略 Agent 独立产出信号，由 **AI 交易员（AITrader）** 统一收集、加权聚合、风控审批并下单；内置 **1% 组合回撤熔断**、单笔风险仓位 sizing、止损止盈等风控；配套 Streamlit 可视化看板，支持参数配置与一键触发。默认走模拟盘（paper trading），并通过抽象 `Broker` 接口预留 Alpaca / IBKR 等实盘对接能力。
 
 ---
@@ -52,7 +54,8 @@ config.yaml ──► Config
 
 ```
 .
-├── config.yaml              # 全局配置（股票池/风控/Agent/回测参数）
+├── .github/workflows/ci.yml # GitHub Actions：依赖安装 + 编译检查 + 冒烟测试
+├── config.yaml              # 全局配置（股票池/风控/Agent/回测/券商）
 ├── main.py                  # 一键触发入口（CLI）
 ├── app.py                   # Streamlit 看板入口
 ├── requirements.txt
@@ -63,14 +66,17 @@ config.yaml ──► Config
 │   ├── factors.py           # 因子库 + 多因子合成
 │   ├── agents.py            # 策略 Agent 基类 + 4 个算法 Agent
 │   ├── risk_manager.py      # 风控（熔断/sizing/止损止盈）
-│   ├── broker.py            # Broker 抽象 + 模拟盘（预留实盘）
+│   ├── broker.py            # Broker 抽象 + 模拟盘
+│   ├── live_broker.py       # Alpaca 实盘适配 + IBKR 占位 + Broker 工厂
 │   ├── portfolio.py         # 组合记账 + 权益曲线
 │   ├── event_bus.py         # 事件总线（Agent 协同）
 │   ├── ai_trader.py         # AI 交易员统一编排器
 │   ├── backtest.py          # 回测引擎 + 绩效指标 + Agent 归因
 │   └── dashboard.py         # Streamlit 可视化看板
 ├── tests/test_smoke.py      # 全链路冒烟测试
-└── scripts/publish_to_github.py  # 发布到 GitHub（可选工具）
+└── scripts/
+    ├── tune_params.py       # 参数网格搜索 + 对比报告
+    └── publish_to_github.py # 发布到 GitHub（可选工具）
 ```
 
 ---
@@ -135,7 +141,77 @@ AI 交易员会自动纳入编排，无需改动其他模块。
 
 ## 🔌 对接实盘券商
 
-继承 `quant_system/broker.py` 的 `Broker` 抽象基类，实现 `submit_order`，在 `BacktestEngine` / 交易入口中替换 `SimulatedBroker` 即可。风控与编排逻辑无需改动。
+`quant_system/live_broker.py` 已提供三种实现：
+
+| 实现 | 状态 | 说明 |
+|---|---|---|
+| `SimulatedBroker` | ✅ 可用 | 本地模拟盘，回测与演示默认使用 |
+| `AlpacaBroker` | ✅ 可用 | 默认 paper 端点，需密钥；真实资金需双重开关 |
+| `IBKRBroker` | 🧩 占位 | 需本地 TWS / IB Gateway + ib_insync，当前仅接口骨架 |
+
+### 配置（config.yaml → broker）
+
+```yaml
+broker:
+  mode: alpaca               # simulated | alpaca | ibkr
+  paper: true                # true = 虚拟资金端点
+  allow_live_trading: false  # paper=false 时必须显式置 true 才会真实下单
+```
+
+密钥只从环境变量读取，**不要写进配置文件**：
+
+```bash
+# PowerShell
+$env:ALPACA_API_KEY="你的KeyID"
+$env:ALPACA_SECRET_KEY="你的Secret"
+
+# 只读自检：打印账户快照，不会下单
+python main.py --live-check
+```
+
+安全设计：
+
+- `mode=alpaca` 但缺少任一密钥 → 直接报错，**拒绝任何下单**；
+- `paper=false` 且 `allow_live_trading=false` → 拒绝，防止误触真实资金；
+- `IBKRBroker.submit_order` 直接抛 `NotImplementedError`；
+- 回测路径固定使用 `SimulatedBroker`，与实盘完全隔离。
+
+---
+
+## 📊 参数调优与对比
+
+`scripts/tune_params.py` 用确定性合成行情做网格搜索（3 组 Agent 权重 × 3 档回撤阈值 × 3 种调仓频率 = 27 组），结果导出到 `output/`：
+
+```bash
+python scripts/tune_params.py
+```
+
+2023-01-01 ~ 2024-12-31（合成数据）实测 Top 5（按夏普排序）：
+
+| 排名 | Agent 权重 | 回撤阈值 | 调仓 | 夏普 | 年化收益 | 最大回撤 | 胜率 | 交易数 |
+|---|---|---|---|---|---|---|---|---|
+| 1 | balanced | 1% | 10d | 1.73 | +5.64% | -1.40% | 57.6% | 33 |
+| 2 | balanced | 3% | 10d | 1.72 | +8.09% | -3.06% | 53.9% | 65 |
+| 3 | balanced | 2% | 10d | 1.60 | +6.10% | -2.34% | 52.1% | 48 |
+| 4 | multifactor_heavy | 2% | 10d | 1.50 | +5.34% | -2.09% | 52.3% | 44 |
+| 5 | multifactor_heavy | 1% | 10d | 1.47 | +4.82% | -1.16% | 54.3% | 35 |
+
+结论与建议：
+
+- **1% 熔断确实把最大回撤硬压在 ~1.4% 以内**，代价是收益空间受限；放宽到 2%~3% 可换取更高年化，但回撤同步放大。
+- 在这组合成数据上，**10 日调仓**明显优于 3/5 日（减少噪声交易），`balanced` 权重最稳健。
+- ⚠️ 合成数据是确定性随机游走，调优结果只用于**验证参数搜索链路与风控行为**，不代表真实市场收益；接入真实行情后应重新调优。
+- `config.yaml` 默认仍保持 `max_drawdown_pct: 0.01`（1% 熔断为硬性要求）与 `rebalance: 5d` 的保守设置。
+
+---
+
+## ✅ 持续集成（GitHub Actions）
+
+`.github/workflows/ci.yml` 在每次 push / PR 时自动运行（Python 3.11 & 3.12）：
+
+1. 安装 `requirements.txt` 依赖；
+2. `compileall` 全量语法检查；
+3. 用合成数据跑 `tests/test_smoke.py` 全链路冒烟测试（无需网络与密钥）。
 
 ---
 

@@ -186,13 +186,25 @@ def main() -> int:
         if i % 10 == 0 or i == len(files):
             print(f"  blob {i}/{len(files)}: {rel}")
 
-    tree_sha = create_tree(args.token, owner, args.repo, entries)
-
-    # 取父提交（若仓库已有内容）
+    # 取父提交，并保留远端 workflow（repo token 无权重新上传，但不能因此删除）
     parents: List[str] = []
     code, ref_data = _request("GET", f"{API}/repos/{owner}/{args.repo}/git/ref/heads/main", args.token)
     if code == 200:
         parents = [ref_data["object"]["sha"]]
+        code, base_tree = _request(
+            "GET", f"{API}/repos/{owner}/{args.repo}/git/trees/{parents[0]}?recursive=1", args.token
+        )
+        if code != 200:
+            raise RuntimeError(f"读取远端 tree 失败 ({code}): {base_tree.get('message')}")
+        preserved = 0
+        for item in base_tree.get("tree", []):
+            if item.get("type") == "blob" and item.get("path", "").startswith(".github/workflows/"):
+                entries.append({"path": item["path"], "mode": item["mode"], "type": "blob", "sha": item["sha"]})
+                preserved += 1
+        if preserved:
+            print(f"  保留远端 workflow 文件: {preserved} 个")
+
+    tree_sha = create_tree(args.token, owner, args.repo, entries)
 
     commit_sha = create_commit(
         args.token, owner, args.repo, tree_sha, parents,

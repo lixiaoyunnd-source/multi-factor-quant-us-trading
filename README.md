@@ -14,7 +14,7 @@
 - **多 Agent 协同**：动量 / 均值回归 / 多因子合成 / 因子轮动 四类算法 Agent 并行产信号，AI 交易员统一编排。
 - **AI 交易员统一管理**：信号收集 → 目标权重聚合 → 调仓订单 → 风控审批 → 下单执行，全流程单一入口。
 - **严格风控**：
-  - 组合相对峰值回撤 > 1% → **熔断清仓**，停止新开仓直至权益创新高；
+  - 组合相对峰值回撤 > 1% → **熔断清仓**；冷却后按 25% → 50% → 100% 分档恢复敞口；
   - 单笔交易风险 ≤ 1% 权益（按止损距离 sizing）；
   - 单票仓位上限、总敞口上限、最大持仓数、纯多头保护；
   - 个股止损 / 止盈自动退出。
@@ -73,7 +73,9 @@ config.yaml ──► Config
 │   ├── ai_trader.py         # AI 交易员统一编排器
 │   ├── backtest.py          # 回测引擎 + 绩效指标 + Agent 归因
 │   └── dashboard.py         # Streamlit 可视化看板
-├── tests/test_smoke.py      # 全链路冒烟测试
+├── tests/
+│   ├── test_smoke.py        # 全链路冒烟测试
+│   └── test_risk_controls.py # 熔断恢复与止损冷却回归测试
 └── scripts/
     ├── tune_params.py       # 参数网格搜索 + 对比报告
     └── publish_to_github.py # 发布到 GitHub（可选工具）
@@ -122,6 +124,9 @@ python tests/test_smoke.py
 | 参数 | 默认 | 说明 |
 |------|------|------|
 | `max_drawdown_pct` | 0.01 | 组合回撤超 1% → 熔断清仓 |
+| `breaker_cooldown_days` | 5 | 熔断后冷却 5 个交易日，再恢复交易 |
+| `recovery_stage_days` | 5 | 每 5 个交易日按 25% → 50% → 100% 恢复敞口 |
+| `stop_cooldown_days` | 5 | 个股止损后 5 个交易日内禁止回购该标的 |
 | `max_trade_risk_pct` | 0.01 | 单笔最多亏 1% 权益 |
 | `max_position_pct` | 0.15 | 单票最大仓位 15% |
 | `max_total_exposure` | 1.0 | 总多头敞口上限 |

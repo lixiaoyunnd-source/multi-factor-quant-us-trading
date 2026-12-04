@@ -33,6 +33,9 @@ class DataConfig:
 @dataclass
 class RiskConfig:
     max_drawdown_pct: float = 0.01
+    breaker_cooldown_days: int = 5
+    recovery_stage_days: int = 5
+    stop_cooldown_days: int = 5
     max_trade_risk_pct: float = 0.01
     max_position_pct: float = 0.15
     max_total_exposure: float = 1.0
@@ -135,6 +138,9 @@ class Config:
             ),
             risk=RiskConfig(
                 max_drawdown_pct=float(risk_raw.get("max_drawdown_pct", 0.01)),
+                breaker_cooldown_days=int(risk_raw.get("breaker_cooldown_days", 5)),
+                recovery_stage_days=int(risk_raw.get("recovery_stage_days", 5)),
+                stop_cooldown_days=int(risk_raw.get("stop_cooldown_days", 5)),
                 max_trade_risk_pct=float(risk_raw.get("max_trade_risk_pct", 0.01)),
                 max_position_pct=float(risk_raw.get("max_position_pct", 0.15)),
                 max_total_exposure=float(risk_raw.get("max_total_exposure", 1.0)),

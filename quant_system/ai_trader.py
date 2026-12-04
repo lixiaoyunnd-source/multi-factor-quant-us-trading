@@ -119,10 +119,11 @@ class AITrader:
             else:
                 targets[sym] = min(cap, r)
 
-        # 总多头敞口上限
+        # 总多头敞口上限（熔断恢复期按 25% / 50% / 100% 分档）
+        exposure_cap = self.risk.current_exposure_cap
         long_exp = sum(max(0.0, v) for v in targets.values())
-        if long_exp > cfg.max_total_exposure and long_exp > 0:
-            scale = cfg.max_total_exposure / long_exp
+        if long_exp > exposure_cap and long_exp > 0:
+            scale = exposure_cap / long_exp
             targets = {s: v * scale for s, v in targets.items()}
 
         dominant = {sym: max(contribs, key=lambda a: abs(contribs[a]))
@@ -169,7 +170,7 @@ class AITrader:
     def approve_and_execute(self, orders: List[Order], prices: pd.Series, ts: pd.Timestamp) -> List:
         fills = []
         for order in orders:
-            decision = self.risk.evaluate_order(order, self.portfolio, prices)
+            decision = self.risk.evaluate_order(order, self.portfolio, prices, ts)
             if not decision.approved:
                 self.bus.publish(TOPIC_RISK_ALERT, {"ts": ts, "symbol": order.symbol,
                                                     "side": order.side, "reason": decision.reason})
@@ -179,6 +180,7 @@ class AITrader:
             self.bus.publish(TOPIC_ORDER, order)
             fill = self.broker.submit_order(order, prices.get(order.symbol, np.nan), ts)
             if fill is not None:
+                self.risk.on_fill(fill)
                 fills.append(fill)
                 self.bus.publish(TOPIC_FILL, fill)
         return fills

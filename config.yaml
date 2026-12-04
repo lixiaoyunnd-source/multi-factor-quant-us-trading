@@ -33,6 +33,9 @@ data:
 # -----------------------------------------------------------------------------
 risk:
   max_drawdown_pct: 0.01       # 组合相对峰值回撤超过 1% -> 熔断清仓
+  breaker_cooldown_days: 5    # 熔断后冷却 5 个交易日，再恢复交易
+  recovery_stage_days: 5      # 每 5 个交易日按 25% -> 50% -> 100% 恢复敞口
+  stop_cooldown_days: 5       # 个股止损后 5 个交易日内禁止回购该标的
   max_trade_risk_pct: 0.01    # 单笔交易最多亏损 1% 权益
   max_position_pct: 0.15      # 单只标的最大仓位 15%
   max_total_exposure: 1.0     # 总多头敞口上限 100%（默认纯多头）
